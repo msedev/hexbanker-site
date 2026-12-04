@@ -1,0 +1,31 @@
+:root{--bg:#fbfaf7;--fg:#1c1f1e;--muted:#4f5754;--accent:#1d6b5a;--line:#d9d6cc;--card:#f1efe8}
+@media (prefers-color-scheme:dark){:root{--bg:#141716;--fg:#ecefed;--muted:#aab2ae;--accent:#6fcfb6;--line:#3a413e;--card:#1e2220}}
+*{box-sizing:border-box}
+html{color-scheme:light dark}
+body{margin:0;background:var(--bg);color:var(--fg);font:1.0625rem/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:40rem;margin:0 auto;padding:0 1rem}
+a{color:var(--accent);text-underline-offset:.15em}
+a:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:2px}
+.skip{position:absolute;left:1rem;top:-4rem;background:var(--fg);color:var(--bg);padding:.6rem 1rem;border-radius:.4rem;z-index:10}
+.skip:focus{top:1rem}
+header.site{padding:1.25rem 0;border-bottom:1px solid var(--line)}
+header.site .wrap{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem 1rem}
+.brand{font-weight:700;color:var(--fg);text-decoration:none;display:inline-flex;align-items:center;gap:.5rem}
+.brand svg{width:1.6rem;height:1.6rem;fill:none;stroke:var(--accent);stroke-width:6;stroke-linejoin:round}
+nav ul{list-style:none;margin:0;padding:0;display:flex;gap:1.25rem}
+main{padding:2rem 0 3rem}
+h1{font-size:2rem;line-height:1.2;margin:0 0 .5rem}
+h2{font-size:1.25rem;margin:2rem 0 .5rem}
+.tagline{font-size:1.25rem;color:var(--muted);margin:0 0 1.5rem}
+.soon{display:inline-block;border:2px solid var(--accent);border-radius:999px;padding:.35rem 1rem;font-weight:600;margin:.5rem 0 1rem}
+ul.features{padding-left:1.25rem}
+ul.features li{margin:.4rem 0}
+details{border:1px solid var(--line);background:var(--card);border-radius:.5rem;padding:.75rem 1rem;margin:.75rem 0}
+summary{font-weight:600;cursor:pointer}
+summary:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+details p{margin:.5rem 0 0}
+.muted{color:var(--muted)}
+.disclaimer{font-size:.9rem;color:var(--muted)}
+footer{border-top:1px solid var(--line);padding:1.25rem 0 2rem;font-size:.9rem;color:var(--muted)}
+footer p{margin:.3rem 0}
+@media (max-width:480px){h1{font-size:1.65rem}}
