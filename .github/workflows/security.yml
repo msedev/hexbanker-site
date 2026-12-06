@@ -1,0 +1,200 @@
+name: Security
+
+# Factory starter-kit (ADR 0009, extracted from the hexbanker pilot, proposal #90).
+# COPY AS-IS: every repo-specific value lives in security-scanning.config.json
+# (see starter-kit/security-scanning/), knip.json and .jscpd.json, never here.
+# Free scanners, no secrets and no tokens needed, so fork and Dependabot PRs run them too.
+#   GATES (fail on NEW high/critical only): `secrets`, `secrets-full`, `sast`.
+#     scripts/security-gate.mjs decides pass/fail; known findings live in the
+#     baseline file (config `baseline`) with reason, exposure, owner and expiry.
+#     A broken scanner (missing/empty/unparseable report) is exit 2, never a pass.
+#   REPORT ONLY (never fail): `unused-code` (knip), `duplication` (jscpd).
+# Dependencies are NOT audited here: keep the repo's single dependency audit gate in ci.yml.
+# Job names are stable on purpose; they are NOT required checks until the owner promotes them.
+
+on:
+  pull_request:
+  push:
+    branches: [main, staging]
+  schedule:
+    - cron: '17 6 * * 1'   # weekly: registry rules change and other refs move without a PR
+  workflow_dispatch:
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash   # = bash -eo pipefail (the implicit default is bash -e, without pipefail)
+
+env:
+  DO_NOT_TRACK: '1'                  # no telemetry from any tool
+  SECURITY_CONFIG: security-scanning.config.json   # absent = factory defaults
+  GITLEAKS_VERSION: 8.30.1
+  # sha256 of gitleaks_8.30.1_linux_x64.tar.gz, from the release's checksums file
+  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+  SEMGREP_VERSION: 1.188.0
+  KNIP_VERSION: 6.49.0
+  JSCPD_VERSION: 5.4.3
+
+jobs:
+  secrets:
+    name: secrets
+    # PRs and pushes scan only this change's own history. Scanning every branch
+    # (--all) fails an unrelated PR because of someone else's branch (the pilot's
+    # lesson); the weekly `secrets-full` job covers all refs instead.
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0              # full history so the PR range below resolves
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Install gitleaks (pinned, checksum-verified)
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tgz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+      - name: Scan this change's commits
+        # PR: every commit the PR adds (base..merge commit), so a secret added then
+        # deleted in a later commit of the same PR is still caught.
+        # Push: the pushed branch's history (HEAD).
+        # --exit-code 0: findings are judged by the gate; a crash still fails the step.
+        # --redact: secret values never reach logs or the report.
+        # --ignore-gitleaks-allow: inline `gitleaks:allow` comments don't suppress;
+        # exceptions go through the baseline file (one schema).
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$PR_BASE_SHA" ]; then RANGE="${PR_BASE_SHA}..HEAD"; else RANGE="HEAD"; fi
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact --exit-code 0 --ignore-gitleaks-allow \
+            --log-opts="$RANGE" --report-format json --report-path "$RUNNER_TEMP/gitleaks.json" .
+      - name: Gate (new findings fail)
+        run: node scripts/security-gate.mjs gate --tool gitleaks --report "$RUNNER_TEMP/gitleaks.json" --config "$SECURITY_CONFIG" --summary "$GITHUB_STEP_SUMMARY"
+
+  secrets-full:
+    name: secrets-full
+    # Weekly and on demand: every ref, so a secret on a branch or tag no PR touches
+    # is caught (up to a week late). Delete throwaway plant branches, or this fails.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0              # all branches and tags
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Install gitleaks (pinned, checksum-verified)
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tgz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+      - name: Scan every ref
+        run: |
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact --exit-code 0 --ignore-gitleaks-allow \
+            --log-opts="--all" --report-format json --report-path "$RUNNER_TEMP/gitleaks.json" .
+      - name: Gate (new findings fail)
+        run: node scripts/security-gate.mjs gate --tool gitleaks --report "$RUNNER_TEMP/gitleaks.json" --config "$SECURITY_CONFIG" --summary "$GITHUB_STEP_SUMMARY"
+
+  sast:
+    name: sast
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Install Semgrep (pinned, in a venv)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/semgrep-venv"
+          "$RUNNER_TEMP/semgrep-venv/bin/pip" install --quiet "semgrep==${SEMGREP_VERSION}"
+      - name: Scan source
+        # Rule packs and excludes come from the config (semgrep.configs / semgrep.exclude).
+        # Registry packs load without a login; --metrics=off sends nothing back.
+        # No --error: findings are judged by the gate; a crash still fails the step.
+        # --disable-nosem: inline `nosemgrep` comments don't suppress; exceptions go
+        # through the baseline file (one schema, with reason, owner and expiry).
+        run: |
+          node scripts/security-gate.mjs semgrep-args --config "$SECURITY_CONFIG" > "$RUNNER_TEMP/semgrep.args"
+          mapfile -t SEMGREP_ARGS < "$RUNNER_TEMP/semgrep.args"
+          "$RUNNER_TEMP/semgrep-venv/bin/semgrep" scan "${SEMGREP_ARGS[@]}" \
+            --metrics=off --disable-version-check --disable-nosem --quiet \
+            --json-output "$RUNNER_TEMP/semgrep.json" .
+      - name: Gate (new findings fail)
+        run: node scripts/security-gate.mjs gate --tool semgrep --report "$RUNNER_TEMP/semgrep.json" --config "$SECURITY_CONFIG" --summary "$GITHUB_STEP_SUMMARY"
+
+  unused-code:
+    name: unused-code
+    # REPORT ONLY: never fails the build. Unused files, exports and dependencies (knip.json).
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Is this a JavaScript repo? (knip needs a package.json)
+        id: js
+        run: if [ -f package.json ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Read config (node version, install command)
+        if: steps.js.outputs.present == 'true'
+        continue-on-error: true   # a bad config fails `sast` (exit 2); this report-only job stays green
+        run: node scripts/security-gate.mjs env --config "$SECURITY_CONFIG" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.js.outputs.present == 'true'
+        with:
+          node-version: ${{ env.CODE_HEALTH_NODE_VERSION }}
+      - name: Install dependencies (knip reads installed packages)
+        if: steps.js.outputs.present == 'true'
+        continue-on-error: true   # report-only: an install failure must not turn the job red
+        run: bash -c "$CODE_HEALTH_INSTALL"
+      - name: knip (report only)
+        if: steps.js.outputs.present == 'true'
+        continue-on-error: true   # a crash must not turn a report-only job red
+        # --no-exit-code: findings never fail the step.
+        run: npx -y "knip@${KNIP_VERSION}" --no-progress --no-exit-code --reporter json > "$RUNNER_TEMP/knip.json"
+      - name: Summary
+        if: always() && steps.js.outputs.present == 'true'
+        run: node scripts/code-health-summary.mjs --tool knip --report "$RUNNER_TEMP/knip.json" --summary "$GITHUB_STEP_SUMMARY"
+      - name: Summary (not a JavaScript repo)
+        if: always() && steps.js.outputs.present != 'true'
+        run: |
+          printf '### unused-code\n\nknip: not applicable (no package.json at the repo root; unused-code checks JavaScript/TypeScript only).\n' >> "$GITHUB_STEP_SUMMARY"
+
+  duplication:
+    name: duplication
+    # REPORT ONLY: never fails the build. Copy-pasted code; scope lives in .jscpd.json.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: jscpd (report only)
+        continue-on-error: true   # a crash must not turn a report-only job red
+        # No --threshold/--exit-code, so duplicates never fail the step. The CLI
+        # --reporters/--output override .jscpd.json so the summary always finds the report.
+        run: npx -y "jscpd@${JSCPD_VERSION}" --config .jscpd.json --no-colors --reporters json --output "$RUNNER_TEMP/jscpd"
+      - name: Summary
+        if: always()
+        run: node scripts/code-health-summary.mjs --tool jscpd --report "$RUNNER_TEMP/jscpd/jscpd-report.json" --summary "$GITHUB_STEP_SUMMARY"

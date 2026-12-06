@@ -1,0 +1,4 @@
+{
+  "_comment": "Known findings the secrets/SAST gate tolerates. Each entry needs tool, id, kind, reason (15+ chars), exposure, owner and expires (YYYY-MM-DD, at most 366 days out). Fingerprints only, never secret values. Docs: factory starter-kit/docs/security-scanning.md.",
+  "entries": []
+}

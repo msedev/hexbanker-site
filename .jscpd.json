@@ -1,0 +1,8 @@
+{
+  "path": ["."],
+  "pattern": "**/*.{html,css}",
+  "format": ["markup", "css"],
+  "ignore": ["**/node_modules/**", "**/.git/**"],
+  "reporters": ["json"],
+  "output": "./.jscpd-report"
+}
