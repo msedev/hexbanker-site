@@ -57,7 +57,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Install gitleaks (pinned, checksum-verified)
         run: |
           curl -sSfL -o "$RUNNER_TEMP/gitleaks.tgz" \
@@ -95,7 +95,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Install gitleaks (pinned, checksum-verified)
         run: |
           curl -sSfL -o "$RUNNER_TEMP/gitleaks.tgz" \
@@ -119,7 +119,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Install Semgrep (pinned, in a venv)
         run: |
           python3 -m venv "$RUNNER_TEMP/semgrep-venv"
@@ -189,7 +189,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version: '24'
       - name: jscpd (report only)
         continue-on-error: true   # a crash must not turn a report-only job red
         # No --threshold/--exit-code, so duplicates never fail the step. The CLI
