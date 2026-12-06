@@ -1,0 +1,35 @@
+name: CI
+
+# The deterministic gate for hexbanker.com (GitHub Pages, served from main /).
+# The App Store listing links to /privacy/ and /support/: this check fails if
+# either page (or the landing page, 404, stylesheet, CNAME) goes missing, if an
+# HTML file doesn't parse cleanly, or if any internal link, #fragment, canonical
+# URL or sitemap entry points at nothing. Dependency-free: scripts/check-site.mjs.
+# The job name below is the check to require in branch protection on `main`.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site:
+    name: site check
+    runs-on: ubuntu-24.04  # pinned: ubuntu-latest rolls forward silently
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Check pages, HTML and internal links
+        run: node scripts/check-site.mjs

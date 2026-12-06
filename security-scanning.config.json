@@ -1,0 +1,7 @@
+{
+  "_comment": "Factory security scanning (docs: factory starter-kit/docs/security-scanning.md). This repo is a static HTML/CSS site (the served pages have no JavaScript) with no package.json, so the TypeScript/React Semgrep packs are dropped; p/javascript covers the CI scripts under scripts/; knip skips itself (no package.json). The secrets (gitleaks) jobs are the protection that matters here.",
+  "baseline": "docs/security-baseline.json",
+  "semgrep": {
+    "configs": ["p/javascript", "p/secrets", "p/security-audit"]
+  }
+}
